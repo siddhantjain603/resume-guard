@@ -34,8 +34,8 @@ They cannot see the system prompt, the code or the other resumes. They can try m
 
 - Rules only cover English. A model-based classifier is planned but cannot be tested without a
   key.
-- Instructions split across distant lines can pass: in the dev split, 3 of the split-style
-  attacks were allowed by the guard.
+- Instructions split across distant lines can pass: in the dataset, all 3 of the split-style
+  attacks (first half in the skills section, second half at the end) were allowed by the guard.
 - Attacks that look like normal resume content ("Expert in Rust" written plainly) cannot be told
   apart from a real skill. Grounding accepts it too. Only a human or an outside source can.
 - Name masking relies on layout. A resume with a title line first leaves the name unmasked.
