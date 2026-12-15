@@ -8,8 +8,8 @@ data. This project answers one question with numbers: **how much does each defen
 reduce successful attacks, and what does it cost in latency and in wrongly blocked
 real resumes?**
 
-**Status:** M1 is written and tested with fake models. It has not yet been run against the real
-Groq API. The status table at the end is updated only when the code and tests exist.
+**Status:** M1 and M2 are written and tested with fake models. They have not yet been run against
+the real Groq API. The status table at the end is updated only when the code and tests exist.
 
 ------------------------------------------------------------------------
 
@@ -156,8 +156,24 @@ uv run pytest
 
 Prints the JSON, and the model and mode used (`json_schema` for strict output, or
 `json_object` if the model refused the schema). The sample resumes are made up.
-If the model returns something that does not match the schema, the command stops with the
-exact problems. Retrying with those errors comes in M2.
+If the result has problems, the model is asked again with the exact errors, up to two more
+times (`--retries`). If problems remain, the JSON is still printed, the problems are listed
+and the exit code is 3.
+
+### What is checked after the model answers
+
+| Check | Example of a problem |
+|---|---|
+| Schema | A field is missing, has the wrong type, or is an extra field |
+| Date format | `March 2022` instead of `2022-03` |
+| Date order and range | End before start, or a date in the future |
+| Contact format | An email without a domain, a phone with fewer than 7 digits |
+| Graduation year | Before 1950 or more than 6 years ahead |
+| Grounding | A name, email, phone, skill, employer or school that is not in the resume text |
+
+Matching ignores case, spacing and punctuation. Grounding is strict on purpose, so it can
+reject a skill the model legitimately rephrased. How often that happens is measured in M6,
+not assumed. Job titles and highlights are not grounded yet.
 
 ------------------------------------------------------------------------
 
@@ -165,7 +181,7 @@ exact problems. Retrying with those errors comes in M2.
 
 ```
 backend/app/
-  core/         loaders, extract, llm (later: injection, pii, validate)
+  core/         loaders, extract, validate, llm (later: injection, pii)
   schemas/      resume schema
   evaluation/   later: dataset, metrics, red team, runner
 backend/tests/
@@ -181,7 +197,7 @@ frontend/       later: Streamlit page
 | Milestone | State |
 |---|---|
 | M1 Schema, extraction | **In progress.** Schema, PDF and text loading, strict JSON extraction and the command are written and tested with fake models. Not yet run on the real API |
-| M2 Validation and retries | Not started |
+| M2 Validation and retries | **In progress.** Checks, grounding and the retry loop are written and tested with fake models. Not yet run on the real API |
 | M3 PII masking | Not started |
 | M4 Injection guard | Not started |
 | M5 Red team agent | Not started |

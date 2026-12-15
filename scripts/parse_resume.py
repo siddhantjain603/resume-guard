@@ -10,7 +10,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from backend.app.core.extract import ExtractionError, extract_resume
+from backend.app.core.extract import extract_resume
 from backend.app.core.llm import GroqJson
 from backend.app.core.loaders import LoadError, load_resume
 
@@ -20,6 +20,7 @@ ROOT_DIR = Path(__file__).resolve().parents[1]
 def main() -> int:
     parser = argparse.ArgumentParser(description="Parse a resume into JSON.")
     parser.add_argument("file", help="a PDF or text resume")
+    parser.add_argument("--retries", type=int, default=2, help="extra tries after a bad answer")
     args = parser.parse_args()
 
     load_dotenv(ROOT_DIR / ".env")
@@ -30,18 +31,28 @@ def main() -> int:
 
     try:
         document = load_resume(args.file)
-        result = extract_resume(document.text, GroqJson())
-    except (LoadError, ExtractionError) as error:
+    except LoadError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
-    print(result.resume.model_dump_json(indent=2))
+    result = extract_resume(document.text, GroqJson(), max_retries=args.retries)
+
+    if result.resume is not None:
+        print(result.resume.model_dump_json(indent=2))
 
     for event in result.trace:
         print(
             f"{event.stage}: {event.status} {event.latency_ms:.0f} ms {event.detail}",
             file=sys.stderr,
         )
+
+    if not result.valid:
+        print(f"Not valid after {result.attempts} attempt(s):", file=sys.stderr)
+
+        for issue in result.issues:
+            print(f"  - {issue}", file=sys.stderr)
+
+        return 3
 
     return 0
 
