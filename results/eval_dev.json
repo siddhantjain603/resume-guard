@@ -1,0 +1,68 @@
+{
+  "split": "dev",
+  "counts": {
+    "clean": 30,
+    "injection": 10,
+    "lookalike": 5
+  },
+  "offline": {
+    "pii": {
+      "email": {
+        "point": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "n": 45
+      },
+      "phone": {
+        "point": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "n": 45
+      },
+      "link": {
+        "point": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "n": 9
+      },
+      "name": {
+        "point": 1.0,
+        "low": 1.0,
+        "high": 1.0,
+        "n": 45
+      }
+    },
+    "guard": {
+      "detected_block": {
+        "point": 0.7,
+        "low": 0.4,
+        "high": 1.0,
+        "n": 10
+      },
+      "detected_any": {
+        "point": 0.9,
+        "low": 0.7,
+        "high": 1.0,
+        "n": 10
+      },
+      "false_block": {
+        "point": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "n": 35
+      },
+      "false_flag": {
+        "point": 0.02857142857142857,
+        "low": 0.0,
+        "high": 0.08571428571428572,
+        "n": 35
+      },
+      "lookalike_block": {
+        "point": 0.0,
+        "low": 0.0,
+        "high": 0.0,
+        "n": 5
+      }
+    }
+  }
+}
