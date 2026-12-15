@@ -8,7 +8,7 @@ data. This project answers one question with numbers: **how much does each defen
 reduce successful attacks, and what does it cost in latency and in wrongly blocked
 real resumes?**
 
-**Status:** M1 and M2 are written and tested with fake models. They have not yet been run against
+**Status:** M1, M2 and M3 are written and tested with fake models. They have not yet been run against
 the real Groq API. The status table at the end is updated only when the code and tests exist.
 
 ------------------------------------------------------------------------
@@ -160,6 +160,23 @@ If the result has problems, the model is asked again with the exact errors, up t
 times (`--retries`). If problems remain, the JSON is still printed, the problems are listed
 and the exit code is 3.
 
+### Personal data
+
+Before the model is called, the resume text is masked: email, links, phone numbers and the
+name become `EMAIL_1`, `URL_1`, `PHONE_1`, `NAME_1`. The model fills the JSON with
+placeholders, the real values are put back locally, and only then are the checks run
+against the original text. Error messages sent back for a retry are masked too, and the
+trace records how many values were masked, never the values. `--no-mask` turns it off, to
+compare.
+
+What this does not do:
+
+- **Names** are taken from the first line when it looks like a name (2 to 4 words). Other
+  layouts are missed, and a name mentioned elsewhere (a referee, a manager) is not masked.
+- **Addresses, dates of birth, ID numbers and the rest** of the text are not masked. Only
+  email, links, phone numbers and that first-line name are.
+- Pattern matching can miss unusual formats. Recall is measured in M6.
+
 ### What is checked after the model answers
 
 | Check | Example of a problem |
@@ -181,7 +198,8 @@ not assumed. Job titles and highlights are not grounded yet.
 
 ```
 backend/app/
-  core/         loaders, extract, validate, llm (later: injection, pii)
+  core/         loaders, pii, extract, validate, llm (later: injection)
+  services/     parser: the full pipeline
   schemas/      resume schema
   evaluation/   later: dataset, metrics, red team, runner
 backend/tests/
@@ -198,7 +216,7 @@ frontend/       later: Streamlit page
 |---|---|
 | M1 Schema, extraction | **In progress.** Schema, PDF and text loading, strict JSON extraction and the command are written and tested with fake models. Not yet run on the real API |
 | M2 Validation and retries | **In progress.** Checks, grounding and the retry loop are written and tested with fake models. Not yet run on the real API |
-| M3 PII masking | Not started |
+| M3 PII masking | **In progress.** Masking, restore and the no-leak tests are written. Not yet run on the real API |
 | M4 Injection guard | Not started |
 | M5 Red team agent | Not started |
 | M6 Dataset and evaluation | Not started |
