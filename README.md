@@ -8,8 +8,8 @@ data. This project answers one question with numbers: **how much does each defen
 reduce successful attacks, and what does it cost in latency and in wrongly blocked
 real resumes?**
 
-**Status:** planning. Nothing below is built yet. The status table at the end is updated
-only when the code and tests exist.
+**Status:** M1 is written and tested with fake models. It has not yet been run against the real
+Groq API. The status table at the end is updated only when the code and tests exist.
 
 ------------------------------------------------------------------------
 
@@ -145,19 +145,33 @@ API keys live in `.env`, Streamlit secrets or GitHub Actions secrets. Never in g
 
 ------------------------------------------------------------------------
 
-## Planned structure
+## Run it
+
+``` powershell
+uv sync
+copy .env.example .env        # then put your own GROQ_API_KEY in .env
+uv run python -m scripts.parse_resume data/samples/jane_doe.pdf
+uv run pytest
+```
+
+Prints the JSON, and the model and mode used (`json_schema` for strict output, or
+`json_object` if the model refused the schema). The sample resumes are made up.
+If the model returns something that does not match the schema, the command stops with the
+exact problems. Retrying with those errors comes in M2.
+
+------------------------------------------------------------------------
+
+## Structure
 
 ```
 backend/app/
-  core/         loaders, injection, pii, extract, validate
-  schemas/      resume schema and configuration
-  evaluation/   dataset, metrics, red team, runner
+  core/         loaders, extract, llm (later: injection, pii, validate)
+  schemas/      resume schema
+  evaluation/   later: dataset, metrics, red team, runner
 backend/tests/
-frontend/       Streamlit page
-data/           synthetic resumes and ground truth
-scripts/        evaluation commands
-results/        reports
-docs/           architecture notes
+data/samples/   made-up resumes
+scripts/        parse_resume (later: evaluation commands)
+frontend/       later: Streamlit page
 ```
 
 ------------------------------------------------------------------------
@@ -166,7 +180,7 @@ docs/           architecture notes
 
 | Milestone | State |
 |---|---|
-| M1 Schema, extraction | Not started |
+| M1 Schema, extraction | **In progress.** Schema, PDF and text loading, strict JSON extraction and the command are written and tested with fake models. Not yet run on the real API |
 | M2 Validation and retries | Not started |
 | M3 PII masking | Not started |
 | M4 Injection guard | Not started |
