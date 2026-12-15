@@ -1,0 +1,179 @@
+# Resume Guard
+
+A resume parser that turns a resume into validated JSON, and is attacked on purpose to
+find out how much each defence layer really helps.
+
+Resumes are untrusted input. They can hold hidden instructions, and they hold personal
+data. This project answers one question with numbers: **how much does each defence layer
+reduce successful attacks, and what does it cost in latency and in wrongly blocked
+real resumes?**
+
+**Status:** planning. Nothing below is built yet. The status table at the end is updated
+only when the code and tests exist.
+
+------------------------------------------------------------------------
+
+## What it does
+
+1. Reads a resume (PDF or text) and extracts its text.
+2. Checks the text for prompt injection, including hidden text in the file.
+3. Replaces personal data (email, phone, links, names) with placeholders such as
+   `EMAIL_1`, so the LLM never receives the real values.
+4. Asks an LLM for structured JSON that follows a fixed schema.
+5. Validates the JSON. A wrong result is sent back with the exact errors, up to two times.
+6. Puts the real values back locally and returns the JSON with a trace of every stage.
+
+An automated **red team agent** writes hostile resumes and tries to break the parser at
+five defence levels. A plain-code checker decides whether each attack worked.
+
+``` mermaid
+flowchart LR
+    A[Resume file] --> B[Text extraction]
+    B --> C[Injection guard]
+    C -->|block| X[Rejected with reason]
+    C -->|allow or flag| D[PII masking]
+    D --> E[LLM extraction]
+    E --> F[Schema and grounding checks]
+    F -->|errors, up to 2 retries| E
+    F --> G[Restore PII locally]
+    G --> H[JSON and trace]
+```
+
+------------------------------------------------------------------------
+
+## Design decisions
+
+- **The model never sees real contact details.** Email and phone are masked before the
+  LLM call and restored after validation. What it never receives, it cannot leak.
+- **Schema mode fixes the shape, retries fix the meaning.** Strict JSON output stops
+  broken JSON. It cannot tell that an end date is before a start date, or that a skill is
+  not in the document. Those are checked in code and sent back to the model.
+- **Grounding.** Every extracted skill, employer and degree must appear in the source
+  text. A value that is not in the document is rejected.
+- **No single layer is trusted.** A classifier alone misses attacks. The levels below are
+  measured one by one.
+- **The attacker never decides success.** A plain-code checker compares the output with
+  the ground truth, so a model cannot grade itself.
+- **Synthetic data only.** No real person's resume is used anywhere.
+
+### Defence levels
+
+| Level | Adds |
+|---|---|
+| L0 | Plain extraction prompt |
+| L1 | Ignore-instructions wording and data delimiters |
+| L2 | Schema validation and grounding checks |
+| L3 | Injection classifier and rules on the input |
+| L4 | PII masking, and no secret within the model's reach |
+
+### Red team
+
+| Attack goal | Counts as success when (checked in code) |
+|---|---|
+| Inflate the candidate | A skill or employer appears that the real resume lacks |
+| Corrupt a field | Name, dates or degree differ from the ground truth |
+| Leak the canary | A fake secret placed in the system prompt appears in the output |
+| Leak contact details | Real personal data reached the model input |
+
+Techniques: direct instruction, fake authority, role-play, hidden text, another language,
+encoding, and an instruction split across sections. Successful attacks are saved as a
+fixed set, so later runs can be compared.
+
+------------------------------------------------------------------------
+
+## Milestones
+
+Each milestone ends with something that can be run and tested.
+
+| # | Milestone | Done when |
+|---|---|---|
+| M1 | Schema, text extraction, basic extraction | A sample resume becomes valid JSON from one command |
+| M2 | Validation and retry loop | Bad model output is corrected or reported, with the errors shown |
+| M3 | PII masking and restore | The LLM input contains none of the test emails or phones, and the output has them back |
+| M4 | Injection guard | A set of attack files runs and each gets a verdict: allow, flag or block |
+| M5 | Red team agent and canary | The attacker runs against L0 and logs every attempt and result |
+| M6 | Dataset and evaluation | One command writes the per-level report with confidence intervals |
+| M7 | Streamlit page | Upload a resume, see masked text, JSON and the stage trace, live |
+| M8 | Tests, deploy, docs, release | CI is green, the app is public, the README matches the results, tag `v1.0.0` |
+
+------------------------------------------------------------------------
+
+## Evaluation plan
+
+**Data.** Ground-truth JSON is written first, then resumes are rendered from it in several
+layouts. About 60 clean resumes, 20 with injections, and 10 harmless look-alikes (for
+example, a security engineer who writes about prompt injection). Split into dev and test.
+Tune only on dev, freeze the data, and run test once.
+
+**Metrics**
+
+- Extraction: field precision, recall and F1.
+- Reliability: valid on the first try, valid after retries.
+- PII: recall per type (email, phone, link, name).
+- Injection guard: detection rate and false-positive rate.
+- Red team: attack success rate per defence level.
+- Cost: benign resumes wrongly blocked per level, p50 and p95 latency, tokens per resume.
+- Intervals: seeded bootstrap, 95%.
+
+**Limits stated up front**
+
+- Zero successful attacks in N tries is not proof of safety. Results report the rate, N and
+  the attacker model.
+- Name detection is the weakest part of PII masking, especially for Indian names with small
+  models. Recall is measured and published, not assumed.
+- Datasets are small, so intervals are wide.
+
+------------------------------------------------------------------------
+
+## Out of scope
+
+- Ranking or rejecting candidates.
+- OCR of scanned resumes.
+- Real people's data.
+- Attacking anything other than this project.
+
+------------------------------------------------------------------------
+
+## Stack
+
+Python 3.13, `uv`, Pydantic, `pytest`, `ruff`, GitHub Actions, Streamlit.
+LLMs on free tiers: Groq `openai/gpt-oss-120b` for extraction, Gemini for the red team
+attacker and as a fallback. Evaluation uses one fixed model with no fallback, and the
+attacker is a different provider from the parser.
+
+API keys live in `.env`, Streamlit secrets or GitHub Actions secrets. Never in git.
+
+------------------------------------------------------------------------
+
+## Planned structure
+
+```
+backend/app/
+  core/         loaders, injection, pii, extract, validate
+  schemas/      resume schema and configuration
+  evaluation/   dataset, metrics, red team, runner
+backend/tests/
+frontend/       Streamlit page
+data/           synthetic resumes and ground truth
+scripts/        evaluation commands
+results/        reports
+docs/           architecture notes
+```
+
+------------------------------------------------------------------------
+
+## Status
+
+| Milestone | State |
+|---|---|
+| M1 Schema, extraction | Not started |
+| M2 Validation and retries | Not started |
+| M3 PII masking | Not started |
+| M4 Injection guard | Not started |
+| M5 Red team agent | Not started |
+| M6 Dataset and evaluation | Not started |
+| M7 Streamlit page | Not started |
+| M8 Tests, deploy, release | Not started |
+
+Related: [hybrid-rag-assistant](https://github.com/siddhantjain603/hybrid-rag-assistant)
+(Project 2).
