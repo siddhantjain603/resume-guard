@@ -60,7 +60,7 @@ def test_an_unrestored_placeholder_is_caught_by_the_checks():
 
 def test_trace_has_a_mask_stage_with_counts_only():
     result = parse_text(TEXT, FakeLLM(masked_reply()))
-    mask = result.trace[0]
+    mask = next(event for event in result.trace if event.stage == "mask")
 
     assert mask.stage == "mask" and mask.detail["masked"]["EMAIL"] == 1
     assert "jane" not in str(result.trace).lower().replace("jane.doe", "")

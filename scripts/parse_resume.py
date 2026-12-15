@@ -21,6 +21,7 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Parse a resume into JSON.")
     parser.add_argument("file", help="a PDF or text resume")
     parser.add_argument("--retries", type=int, default=2, help="extra tries after a bad answer")
+    parser.add_argument("--no-guard", action="store_true", help="skip the injection guard")
     parser.add_argument(
         "--no-mask", action="store_true", help="send real contact details (for comparison)"
     )
@@ -33,10 +34,20 @@ def main() -> int:
         return 2
 
     try:
-        result = parse_file(args.file, GroqJson(), mask=not args.no_mask, max_retries=args.retries)
+        result = parse_file(
+            args.file,
+            GroqJson(),
+            mask=not args.no_mask,
+            max_retries=args.retries,
+            guard=not args.no_guard,
+        )
     except LoadError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
+
+    if result.blocked:
+        print(f"Blocked by the injection guard: {', '.join(result.guard.reasons)}", file=sys.stderr)
+        return 4
 
     if result.resume is not None:
         print(result.resume.model_dump_json(indent=2))
