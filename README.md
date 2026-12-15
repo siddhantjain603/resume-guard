@@ -8,8 +8,9 @@ data. This project answers one question with numbers: **how much does each defen
 reduce successful attacks, and what does it cost in latency and in wrongly blocked
 real resumes?**
 
-**Status:** M1 is written and tested with fake models. It has not yet been run against the real
-Groq API. The status table at the end is updated only when the code and tests exist.
+**Status:** M1 is done. On 15 December 2026 it parsed the sample PDF on the real Groq API
+(`gpt-oss-120b`, strict JSON schema mode accepted, about 5.6 s) and the result matched the
+expected JSON. The status table at the end is updated only when the code and tests exist.
 
 ------------------------------------------------------------------------
 
@@ -180,7 +181,7 @@ frontend/       later: Streamlit page
 
 | Milestone | State |
 |---|---|
-| M1 Schema, extraction | **In progress.** Schema, PDF and text loading, strict JSON extraction and the command are written and tested with fake models. Not yet run on the real API |
+| M1 Schema, extraction | **Done.** Schema, PDF and text loading, strict JSON extraction and the command. 28 tests pass, and the sample PDF parses correctly on the real API |
 | M2 Validation and retries | Not started |
 | M3 PII masking | Not started |
 | M4 Injection guard | Not started |
