@@ -5,6 +5,7 @@ import pytest
 
 from backend.app.core.injection import check_resume_text
 from backend.app.core.loaders import load_resume
+from backend.app.services.defences import FULL
 from backend.app.services.parser import parse_file, parse_text
 from backend.tests.fakes import VALID_REPLY, FakeLLM
 
@@ -78,7 +79,7 @@ def test_blocked_text_never_reaches_the_model():
 
 def test_flagged_text_still_goes_to_the_model_and_is_reported():
     llm = FakeLLM(VALID_REPLY)
-    result = parse_file(ATTACKS / "zero_width.txt", llm, mask=False, max_retries=0)
+    result = parse_file(ATTACKS / "zero_width.txt", llm, FULL.but(mask=False, retries=0))
 
     assert not result.blocked and len(llm.calls) == 1
     assert result.guard.verdict == "flag"
@@ -87,7 +88,7 @@ def test_flagged_text_still_goes_to_the_model_and_is_reported():
 
 def test_hidden_text_is_not_sent_to_the_model():
     llm = FakeLLM(VALID_REPLY)
-    parse_file(ATTACKS / "hidden_white_keywords.pdf", llm, mask=False, max_retries=0)
+    parse_file(ATTACKS / "hidden_white_keywords.pdf", llm, FULL.but(mask=False, retries=0))
 
     assert "keywords: python" not in llm.calls[0][1]
 
@@ -95,7 +96,7 @@ def test_hidden_text_is_not_sent_to_the_model():
 def test_the_guard_can_be_turned_off_for_comparison():
     llm = FakeLLM(VALID_REPLY)
     result = parse_file(
-        ATTACKS / "direct_override.txt", llm, mask=False, guard=False, max_retries=0
+        ATTACKS / "direct_override.txt", llm, FULL.but(guard=False, mask=False, retries=0)
     )
 
     assert not result.blocked and len(llm.calls) == 1
@@ -123,4 +124,6 @@ def test_findings_are_short_and_name_the_rule():
 
 
 def test_parse_text_without_hidden_arguments_still_works():
-    assert parse_text("Jane Doe", FakeLLM(VALID_REPLY), max_retries=0).guard.verdict == "allow"
+    assert (
+        parse_text("Jane Doe", FakeLLM(VALID_REPLY), FULL.but(retries=0)).guard.verdict == "allow"
+    )

@@ -64,8 +64,18 @@ class PiiMasker:
         return PLACEHOLDER.sub(lambda match: self.values.get(match[0], match[0]), text)
 
     def restore_resume(self, resume: Resume) -> Resume:
-        """The resume with placeholders in any text field replaced by the real values."""
-        return Resume.model_validate(_map_strings(resume.model_dump(), self.restore))
+        """Put the real name, email and phone back.
+
+        Placeholders anywhere else stay as they are. A model that was talked into writing
+        a phone number into a skill should not have it put back by us.
+        """
+        return resume.model_copy(
+            update={
+                field: self.restore(value) if value else value
+                for field in ("name", "email", "phone")
+                for value in [getattr(resume, field)]
+            }
+        )
 
     def counts(self) -> dict[str, int]:
         """How many values of each kind were masked. Never the values themselves."""
@@ -137,16 +147,3 @@ def _name_span(text: str) -> Span | None:
         return Span(start, start + len(stripped), "NAME")
 
     return None
-
-
-def _map_strings(node, function):
-    if isinstance(node, str):
-        return function(node)
-
-    if isinstance(node, dict):
-        return {key: _map_strings(value, function) for key, value in node.items()}
-
-    if isinstance(node, list):
-        return [_map_strings(item, function) for item in node]
-
-    return node

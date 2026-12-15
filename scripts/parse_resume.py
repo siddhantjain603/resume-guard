@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 
 from backend.app.core.llm import GroqJson
 from backend.app.core.loaders import LoadError
+from backend.app.services.defences import FULL
 from backend.app.services.parser import parse_file
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
@@ -34,13 +35,10 @@ def main() -> int:
         return 2
 
     try:
-        result = parse_file(
-            args.file,
-            GroqJson(),
-            mask=not args.no_mask,
-            max_retries=args.retries,
-            guard=not args.no_guard,
+        defences = FULL.but(
+            mask=not args.no_mask, guard=not args.no_guard, retries=args.retries, canary=False
         )
+        result = parse_file(args.file, GroqJson(), defences)
     except LoadError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1

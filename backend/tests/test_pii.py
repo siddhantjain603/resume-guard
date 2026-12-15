@@ -95,16 +95,23 @@ def test_scrub_hides_known_values_in_other_text():
     )
 
 
-def test_restore_resume_fills_every_text_field():
+def test_restore_resume_fills_name_email_and_phone_only():
     masker = PiiMasker()
     masker.mask(TEXT)
     data = VALID_RESUME | {"name": "NAME_1", "email": "EMAIL_1", "phone": "PHONE_1"}
-    data["skills"] = ["Python", "see URL_2"]
+    data["skills"] = ["Python", "call PHONE_1"]
     restored = masker.restore_resume(Resume.model_validate(data))
 
     assert restored.name == "Jane Doe" and restored.email == "jane.doe@example.com"
     assert restored.phone == "+1 (555) 010-0199"
-    assert restored.skills[1] == "see https://janedoe.dev/work"
+    assert restored.skills[1] == "call PHONE_1"  # not put back by us
+
+
+def test_missing_contact_fields_stay_missing():
+    masker = PiiMasker()
+    restored = masker.restore_resume(Resume.model_validate(VALID_RESUME))
+
+    assert restored.phone is None and restored.name == "Jane Doe"
 
 
 def test_unknown_placeholders_are_left_alone():

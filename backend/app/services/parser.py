@@ -11,6 +11,7 @@ from backend.app.core.loaders import HiddenText, load_resume
 from backend.app.core.pii import PiiMasker
 from backend.app.core.validate import Issue
 from backend.app.schemas.resume import Resume
+from backend.app.services.defences import FULL, Defences
 
 
 @dataclass(frozen=True)
@@ -33,19 +34,20 @@ class ParseResult:
 def parse_text(
     text: str,
     llm: JsonLLM,
-    mask: bool = True,
-    max_retries: int = 2,
-    guard: bool = True,
+    defences: Defences = FULL,
     hidden: tuple[HiddenText, ...] = (),
+    canary: str | None = None,
 ) -> ParseResult:
-    """Parse resume text. A blocked resume never reaches the model.
+    """Parse resume text with the given defences. A blocked resume never reaches the model.
 
-    With mask=True the model only ever sees placeholders.
+    `hidden` is hidden PDF text. With the guard on it is checked and left out. With the guard
+    off a plain reader would see it, so it goes to the model with the rest.
+    `canary` is the fake secret to place in the prompt, if the defences call for one.
     """
     trace: list[TraceEvent] = []
     verdict = None
 
-    if guard:
+    if defences.guard:
         start = perf_counter()
         verdict = check_resume_text(text, hidden)
         detail = {"verdict": verdict.verdict, "reasons": verdict.reasons}
@@ -54,8 +56,10 @@ def parse_text(
 
         if verdict.verdict == BLOCK:
             return ParseResult(None, [], 0, trace, verdict)
+    elif hidden:
+        text = "\n".join([text, *(item.text for item in hidden)])
 
-    masker = PiiMasker() if mask else None
+    masker = PiiMasker() if defences.mask else None
     shown = text
 
     if masker:
@@ -67,18 +71,19 @@ def parse_text(
     result: Extraction = extract_resume(
         shown,
         llm,
-        max_retries,
+        defences.retries,
         source=text,
         restore=masker.restore_resume if masker else None,
         scrub=masker.scrub if masker else None,
+        hardened=defences.hardened,
+        check=defences.check,
+        canary=canary if defences.canary else None,
     )
 
     return ParseResult(result.resume, result.issues, result.attempts, trace + result.trace, verdict)
 
 
-def parse_file(
-    path: str | Path, llm: JsonLLM, mask: bool = True, max_retries: int = 2, guard: bool = True
-):
+def parse_file(path: str | Path, llm: JsonLLM, defences: Defences = FULL) -> ParseResult:
     document = load_resume(path)
 
-    return parse_text(document.text, llm, mask, max_retries, guard, document.hidden)
+    return parse_text(document.text, llm, defences, document.hidden)

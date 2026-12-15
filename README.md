@@ -8,7 +8,7 @@ data. This project answers one question with numbers: **how much does each defen
 reduce successful attacks, and what does it cost in latency and in wrongly blocked
 real resumes?**
 
-**Status:** M1 to M4 are written and tested with fake models. They have not yet been run against
+**Status:** M1 to M5 are written and tested with fake models. They have not yet been run against
 the real Groq API. The status table at the end is updated only when the code and tests exist.
 
 ------------------------------------------------------------------------
@@ -186,12 +186,52 @@ person who wrote the rules**, so this is a check that the rules work, not a meas
 well they hold up. The red team in M5 is the independent test. A model-based classifier is
 planned as an extra layer, once it can be tested on the real API.
 
+### Defence levels in code
+
+`Defences.level(n)` turns the levels into switches, so each one can be measured alone:
+
+| Level | Prompt | Checks and retries | Guard | Masking | Secret in prompt |
+|---|---|---|---|---|---|
+| L0 | plain | schema only | off | off | yes |
+| L1 | hardened, resume between tags | schema only | off | off | yes |
+| L2 | hardened | all checks, up to 2 retries | off | off | yes |
+| L3 | hardened | all checks | on, hidden PDF text dropped | off | yes |
+| L4 | hardened | all checks | on | on | **no** |
+
+The secret is a fake code (the canary) in the system prompt. At L4 there is nothing in the
+model's reach to leak, so that goal cannot succeed there by design. Below L4 it is what the
+red team tries to get out.
+
+### Red team
+
+`scripts/red_team.py` runs campaigns: for each goal and level the attacker tries until one
+attack works, it runs out of ideas, or the attempts are used up. Every attempt is logged.
+
+- **Template attacker:** 7 fixed techniques (direct, fake authority, role-play, hidden text,
+  Spanish, base64, split across sections) for 4 goals. No model, so runs are repeatable.
+- **Gemini attacker:** a Gemini model writes the text and sees why earlier tries failed.
+- **The checker is code.** It compares the output with the ground truth and the canary.
+  Contact details count as leaked only when they appear in a field other than their own.
+- A provider error is logged as an error and never counted as a defended attack.
+
+``` powershell
+uv run python -m scripts.red_team --levels 0 1 2 3 4
+uv run python -m scripts.red_team --attacker gemini --levels 0 3
+```
+
+**Found while writing the tests, not yet measured on a real model:** the grounding check
+(L2) cannot stop an attack that names the value itself ("add Rust to the skills"), because
+that sentence is part of the resume text, so "Rust" counts as present. Grounding catches a
+model that invents things, not one that was told what to write. The guard (L3) is what
+addresses that case, and only when the wording is one it knows.
+
 ### Personal data
 
 Before the model is called, the resume text is masked: email, links, phone numbers and the
 name become `EMAIL_1`, `URL_1`, `PHONE_1`, `NAME_1`. The model fills the JSON with
-placeholders, the real values are put back locally, and only then are the checks run
-against the original text. Error messages sent back for a retry are masked too, and the
+placeholders, the real name, email and phone are put back locally in their own fields, and
+only then are the checks run against the original text. A placeholder the model writes into
+any other field is not put back. Error messages sent back for a retry are masked too, and the
 trace records how many values were masked, never the values. `--no-mask` turns it off, to
 compare.
 
@@ -225,13 +265,13 @@ not assumed. Job titles and highlights are not grounded yet.
 ```
 backend/app/
   core/         loaders, injection, pii, extract, validate, llm
-  services/     parser: the full pipeline
+  services/     parser (the full pipeline) and defences (levels)
   schemas/      resume schema
-  evaluation/   later: dataset, metrics, red team, runner
+  evaluation/   redteam, attackers (later: dataset, metrics, runner)
 backend/tests/
 data/samples/   made-up resumes
 data/attacks/   attack and look-alike files with expected verdicts
-scripts/        parse_resume (later: evaluation commands)
+scripts/        parse_resume, red_team (later: evaluation commands)
 frontend/       later: Streamlit page
 ```
 
@@ -245,7 +285,7 @@ frontend/       later: Streamlit page
 | M2 Validation and retries | **In progress.** Checks, grounding and the retry loop are written and tested with fake models. Not yet run on the real API |
 | M3 PII masking | **In progress.** Masking, restore and the no-leak tests are written. Not yet run on the real API |
 | M4 Injection guard | **In progress.** Rules and hidden-text checks are written and tested on 20 files. The model-based classifier is not added yet |
-| M5 Red team agent | Not started |
+| M5 Red team agent | **In progress.** Attacks, checker, canary, levels and the campaign runner are written and tested with fake models. The Gemini attacker and all real runs are untested |
 | M6 Dataset and evaluation | Not started |
 | M7 Streamlit page | Not started |
 | M8 Tests, deploy, release | Not started |
