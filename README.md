@@ -340,5 +340,7 @@ What these do and do not say:
 | M7 Streamlit page | **In progress.** Page written and tested without a browser (guard verdict, masked text, JSON, stage trace, example files, per-session parse limit). Works without a key (guard and masking only). Not deployed, not run on the real API |
 | M8 Tests, deploy, release | Not started |
 
+Design notes: [architecture](docs/architecture.md), [threat model](docs/threat_model.md).
+
 Related: [hybrid-rag-assistant](https://github.com/siddhantjain603/hybrid-rag-assistant)
 (Project 2).
