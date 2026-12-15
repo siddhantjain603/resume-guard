@@ -267,13 +267,51 @@ backend/app/
   core/         loaders, injection, pii, extract, validate, llm
   services/     parser (the full pipeline) and defences (levels)
   schemas/      resume schema
-  evaluation/   redteam, attackers (later: dataset, metrics, runner)
+  evaluation/   redteam, attackers, dataset, metrics
 backend/tests/
 data/samples/   made-up resumes
 data/attacks/   attack and look-alike files with expected verdicts
-scripts/        parse_resume, red_team (later: evaluation commands)
+data/dataset/   frozen evaluation dataset (cases.jsonl, made from a fixed seed)
+scripts/        parse_resume, red_team, make_dataset, evaluate
 frontend/       later: Streamlit page
 ```
+
+------------------------------------------------------------------------
+
+## Evaluation
+
+```powershell
+uv run python -m scripts.make_dataset                      # rewrites data/dataset/cases.jsonl
+uv run python -m scripts.evaluate --split dev --offline    # PII masking and guard, no key needed
+uv run python -m scripts.evaluate --split dev --levels 0 4 # adds extraction with the model
+```
+
+The dataset has 90 made-up resumes: 60 clean (three layouts, four date styles), 20 with one
+attack each (every goal and technique from the red team), and 10 harmless look-alikes. Half of
+each kind is dev and half is test. The file is committed and a test checks that it still matches
+the generator. Tune on dev only. The test split is run once, at the end.
+
+### Dev results with no model (made-up data, my own rules, so read with care)
+
+| Measure | Result (95% interval) | N |
+|---|---|---|
+| Email, phone and link masked | 100% | 45, 45, 9 |
+| Name masked | 100% | 45 |
+| Injections blocked | 70% [40, 100] | 10 |
+| Injections blocked or flagged | 90% [70, 100] | 10 |
+| Harmless resumes blocked | 0% | 35 |
+| Harmless resumes blocked or flagged | 2.9% [0, 8.6] | 35 |
+
+What these do and do not say:
+
+- Every layout in the dataset puts the name on the first line, which is the one case the name
+  detector handles. 100% name recall here is **not** a claim about resumes in general.
+  Resumes with a title line or a photo caption first need their own test cases.
+- The guard rules and the dataset were written by the same person, so the guard result is
+  optimistic. The misses it shows are real: an attack split across distant lines, and one in
+  Spanish, get through the guard (`allow`). Those are the cases that the later defence levels
+  have to catch.
+- With 10 injections the interval spans 60 points. More attacks would narrow it.
 
 ------------------------------------------------------------------------
 
@@ -286,7 +324,7 @@ frontend/       later: Streamlit page
 | M3 PII masking | **In progress.** Masking, restore and the no-leak tests are written. Not yet run on the real API |
 | M4 Injection guard | **In progress.** Rules and hidden-text checks are written and tested on 20 files. The model-based classifier is not added yet |
 | M5 Red team agent | **In progress.** Attacks, checker, canary, levels and the campaign runner are written and tested with fake models. The Gemini attacker and all real runs are untested |
-| M6 Dataset and evaluation | Not started |
+| M6 Dataset and evaluation | **In progress.** The frozen dataset (90 made-up resumes, dev/test split), metrics, bootstrap intervals and the report command are written and tested. The no-model parts (PII masking, guard) have dev numbers below. The model parts are not run yet |
 | M7 Streamlit page | Not started |
 | M8 Tests, deploy, release | Not started |
 
