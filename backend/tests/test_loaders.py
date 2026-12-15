@@ -86,3 +86,11 @@ def test_empty_invalid_and_large_text_files_are_rejected(tmp_path):
     for path in (empty, binary, large):
         with pytest.raises(LoadError):
             load_resume(path)
+
+
+def test_utf8_byte_order_mark_is_removed(tmp_path):
+    # Notepad and PowerShell 5 write files like this.
+    path = tmp_path / "bom.txt"
+    path.write_bytes(b"\xef\xbb\xbfJane Doe\nPython")
+
+    assert load_resume(path).text == "Jane Doe\nPython"
