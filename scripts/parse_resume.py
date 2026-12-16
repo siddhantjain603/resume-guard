@@ -10,9 +10,9 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from backend.app.core.extract import extract_resume
 from backend.app.core.llm import GroqJson
-from backend.app.core.loaders import LoadError, load_resume
+from backend.app.core.loaders import LoadError
+from backend.app.services.parser import parse_file
 
 ROOT_DIR = Path(__file__).resolve().parents[1]
 
@@ -21,6 +21,9 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Parse a resume into JSON.")
     parser.add_argument("file", help="a PDF or text resume")
     parser.add_argument("--retries", type=int, default=2, help="extra tries after a bad answer")
+    parser.add_argument(
+        "--no-mask", action="store_true", help="send real contact details (for comparison)"
+    )
     args = parser.parse_args()
 
     load_dotenv(ROOT_DIR / ".env")
@@ -30,12 +33,10 @@ def main() -> int:
         return 2
 
     try:
-        document = load_resume(args.file)
+        result = parse_file(args.file, GroqJson(), mask=not args.no_mask, max_retries=args.retries)
     except LoadError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
-
-    result = extract_resume(document.text, GroqJson(), max_retries=args.retries)
 
     if result.resume is not None:
         print(result.resume.model_dump_json(indent=2))

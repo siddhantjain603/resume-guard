@@ -1,5 +1,6 @@
 """Ask an LLM for structured JSON, check it, and send problems back for another try."""
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date
 from time import perf_counter
@@ -49,12 +50,25 @@ class Extraction:
 
 
 def extract_resume(
-    text: str, llm: JsonLLM, max_retries: int = MAX_RETRIES, today: date | None = None
+    text: str,
+    llm: JsonLLM,
+    max_retries: int = MAX_RETRIES,
+    today: date | None = None,
+    source: str | None = None,
+    restore: Callable[[Resume], Resume] | None = None,
+    scrub: Callable[[str], str] | None = None,
 ) -> Extraction:
-    """Ask, check, and on problems ask again with the exact errors, up to max_retries times."""
+    """Ask, check, and on problems ask again with the exact errors, up to max_retries times.
+
+    `text` is what the model sees. When it is a masked copy, pass the original as `source`
+    and a `restore` that puts the real values back: the checks then run on the real resume.
+    `scrub` hides real values in the error messages before they go back to the model.
+    """
+    source = text if source is None else source
     schema = strict_schema()
     trace: list[TraceEvent] = []
     prompt = USER_PROMPT.format(resume=text)
+    scrub = scrub or (lambda value: value)
     resume, issues, mode = None, [], ""
 
     for attempt in range(1, max_retries + 2):
@@ -67,7 +81,7 @@ def extract_resume(
             )
         )
 
-        resume, issues = _check(reply, text, today)
+        resume, issues = _check(reply, source, today, restore)
         trace.append(
             TraceEvent("validate", "ok" if not issues else "error", 0.0, {"issues": len(issues)})
         )
@@ -76,18 +90,22 @@ def extract_resume(
             break
 
         prompt = RETRY_PROMPT.format(
-            resume=text, previous=reply, problems="\n".join(f"- {issue}" for issue in issues)
+            resume=text, previous=reply, problems=scrub("\n".join(f"- {issue}" for issue in issues))
         )
 
     return Extraction(resume, issues, attempt, mode, trace)
 
 
-def _check(reply: str, source: str, today: date | None) -> tuple[Resume | None, list[Issue]]:
+def _check(
+    reply: str, source: str, today: date | None, restore: Callable[[Resume], Resume] | None
+) -> tuple[Resume | None, list[Issue]]:
     try:
         resume = Resume.model_validate_json(reply)
     except ValidationError as error:
         return None, [
             Issue(".".join(map(str, e["loc"])) or "reply", e["msg"]) for e in error.errors()[:8]
         ]
+
+    resume = restore(resume) if restore else resume
 
     return resume, validate_resume(resume, source, today)
