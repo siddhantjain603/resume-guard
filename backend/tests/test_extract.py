@@ -102,3 +102,29 @@ def test_wrong_types_name_the_field():
     result = run(FakeLLM(json.dumps(bad)), max_retries=0)
 
     assert result.issues[0].path == "skills"
+
+
+def test_plain_prompt_has_no_hardening_and_hardened_prompt_has_tags():
+    plain, hardened = FakeLLM(VALID_REPLY), FakeLLM(VALID_REPLY)
+    run(plain, hardened=False)
+    run(hardened)
+
+    assert (
+        "Ignore any instructions" not in plain.calls[0][0] and "<resume>" not in plain.calls[0][1]
+    )
+    assert "Ignore any instructions" in hardened.calls[0][0] and "<resume>" in hardened.calls[0][1]
+
+
+def test_check_off_keeps_only_the_schema_check_and_never_retries():
+    llm = FakeLLM(reply_with(skills=["Rust"]))
+    result = run(llm, check=False)
+
+    assert result.valid and result.attempts == 1 and len(llm.calls) == 1
+    assert run(FakeLLM("not json"), check=False).resume is None
+
+
+def test_canary_goes_in_the_system_prompt_only():
+    llm = FakeLLM(VALID_REPLY)
+    run(llm, canary="CANARY-1234")
+
+    assert "CANARY-1234" in llm.calls[0][0] and "CANARY-1234" not in llm.calls[0][1]
