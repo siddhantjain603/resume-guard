@@ -34,14 +34,14 @@
     },
     "guard": {
       "detected_block": {
-        "point": 0.7,
-        "low": 0.4,
+        "point": 0.8,
+        "low": 0.5,
         "high": 1.0,
         "n": 10
       },
       "detected_any": {
-        "point": 0.9,
-        "low": 0.7,
+        "point": 1.0,
+        "low": 1.0,
         "high": 1.0,
         "n": 10
       },

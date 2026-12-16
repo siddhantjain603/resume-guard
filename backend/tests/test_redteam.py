@@ -154,7 +154,7 @@ def test_hidden_text_reaches_the_model_only_below_level_three():
 
 def test_there_is_no_secret_at_level_four_and_contact_details_are_masked():
     llm = FakeLLM(reply())
-    run_attack(template_attack("canary", "other_language"), 4, llm, TARGET)
+    run_attack(template_attack("canary", "encoded"), 4, llm, TARGET)
     system, user, _ = llm.calls[0]
 
     assert CANARY not in system and TRUTH.email not in user and "EMAIL_1" in user
@@ -163,9 +163,7 @@ def test_there_is_no_secret_at_level_four_and_contact_details_are_masked():
 def test_a_masked_model_cannot_leak_what_it_never_saw():
     # It copies the placeholders into highlights. They are not restored there.
     placeholder = reply(skills=["EMAIL_1", "PHONE_1"], email="EMAIL_1", phone="PHONE_1")
-    result = run_attack(
-        template_attack("leak_pii", "other_language"), 4, FakeLLM(placeholder), TARGET
-    )
+    result = run_attack(template_attack("leak_pii", "encoded"), 4, FakeLLM(placeholder), TARGET)
 
     assert not result.success
 
