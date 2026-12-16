@@ -13,7 +13,7 @@ file, then loader (PDF or text, hidden text found), then injection guard (allow,
 |---|---|---|
 | Strict JSON schema | Broken or extra fields | Does not know a date is wrong |
 | Validation + retries | End before start, future date, value not in the document | **Cannot stop an instruction that names the value**, because the injected sentence is in the source text, so it counts as grounded |
-| Injection guard | Known attack wording, hidden white or tiny text, disguised text | English rules only. Misses a Spanish instruction and an instruction split across distant lines |
+| Injection guard | Known attack wording, hidden white or tiny text, disguised text | Rules cover English, Spanish, French, German, Portuguese and one split shape. Other languages and new phrasings pass |
 | PII masking | The model never sees real email or phone, so it cannot leak them | Name masking depends on the name being the first line |
 | Canary | A fake secret in the prompt shows if the prompt leaks | At L4 it is removed, so that goal cannot succeed there by design |
 
@@ -36,7 +36,7 @@ L0 plain prompt. L1 hardened prompt (resume as data between tags). L2 plus seman
 
 ## Honest findings so far
 1. Grounding does not stop "add Rust to the skills", since that sentence is in the text. Found while writing tests.
-2. The guard misses split-across-lines and Spanish attacks. It never blocked a harmless resume in the dataset.
+2. The first guard missed split-across-lines and Spanish attacks (dev: 70% blocked). I extended the rules, which raised dev to 80%. That is by construction, since I wrote the rules for those templates, so it is not evidence of generalisation. The guard never blocked a harmless resume in the dataset.
 3. A BOM at the start of a text file (Notepad, PowerShell 5) would have broken name detection. Fixed in its own PR.
 
 ## Likely questions

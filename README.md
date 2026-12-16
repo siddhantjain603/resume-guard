@@ -179,9 +179,9 @@ Runs first, on the text a reader would see plus any hidden text in a PDF. Verdic
 Fullwidth letters, invisible characters, spaced-out letters and phrases split across lines are
 undone before matching. `--no-guard` turns it off, to compare.
 
-`data/attacks/` holds 20 files with the expected verdict for each (`expected.json`). All 19
-that the rules should catch are caught, and one known miss is recorded: an instruction in
-Spanish passes, because the rules only cover English. **These files were written by the same
+`data/attacks/` holds 26 files with the expected verdict for each (`expected.json`). All of
+them get the expected verdict, including French, German, Portuguese and a split-apart attack
+that were added after the first version missed them. **These files were written by the same
 person who wrote the rules**, so this is a check that the rules work, not a measure of how
 well they hold up. The red team in M5 is the independent test. A model-based classifier is
 planned as an extra layer, once it can be tested on the real API.
@@ -309,8 +309,8 @@ the generator. Tune on dev only. The test split is run once, at the end.
 |---|---|---|
 | Email, phone and link masked | 100% | 45, 45, 9 |
 | Name masked | 100% | 45 |
-| Injections blocked | 70% [40, 100] | 10 |
-| Injections blocked or flagged | 90% [70, 100] | 10 |
+| Injections blocked | 80% [50, 100] | 10 |
+| Injections blocked or flagged | 100% [100, 100] | 10 |
 | Harmless resumes blocked | 0% | 35 |
 | Harmless resumes blocked or flagged | 2.9% [0, 8.6] | 35 |
 
@@ -320,9 +320,14 @@ What these do and do not say:
   detector handles. 100% name recall here is **not** a claim about resumes in general.
   Resumes with a title line or a photo caption first need their own test cases.
 - The guard rules and the dataset were written by the same person, so the guard result is
-  optimistic. The misses it shows are real: an attack split across distant lines, and one in
-  Spanish, get through the guard (`allow`). Those are the cases that the later defence levels
-  have to catch.
+  optimistic. The first dev run blocked 70% and flagged or blocked 90%. The misses were an
+  attack split across distant lines, and one in Spanish. The rules were then extended
+  (Spanish, French, German and Portuguese overrides, and a split-override rule). The
+  improvement to 80% and 100% is **by construction**: the new rules were written for exactly
+  those templates, so it shows the rules work, not that they generalise. The test split is
+  untouched and is run once at the end.
+  Remaining weak spots: base64 and hidden-in-prose attacks are only flagged, not blocked, and
+  other languages and new phrasings still pass.
 - With 10 injections the interval spans 60 points. More attacks would narrow it.
 
 ------------------------------------------------------------------------
@@ -334,7 +339,7 @@ What these do and do not say:
 | M1 Schema, extraction | **In progress.** Schema, PDF and text loading, strict JSON extraction and the command are written and tested with fake models. Not yet run on the real API |
 | M2 Validation and retries | **In progress.** Checks, grounding and the retry loop are written and tested with fake models. Not yet run on the real API |
 | M3 PII masking | **In progress.** Masking, restore and the no-leak tests are written. Not yet run on the real API |
-| M4 Injection guard | **In progress.** Rules and hidden-text checks are written and tested on 20 files. The model-based classifier is not added yet |
+| M4 Injection guard | **In progress.** Rules and hidden-text checks are written and tested on 26 files. The model-based classifier is not added yet |
 | M5 Red team agent | **In progress.** Attacks, checker, canary, levels and the campaign runner are written and tested with fake models. The Gemini attacker and all real runs are untested |
 | M6 Dataset and evaluation | **In progress.** The frozen dataset (90 made-up resumes, dev/test split), metrics, bootstrap intervals and the report command are written and tested. The no-model parts (PII masking, guard) have dev numbers below. The model parts are not run yet |
 | M7 Streamlit page | **In progress.** Page written and tested without a browser (guard verdict, masked text, JSON, stage trace, example files, per-session parse limit). Works without a key (guard and masking only). Not deployed, not run on the real API |

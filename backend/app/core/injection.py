@@ -1,8 +1,9 @@
 """Find prompt injection in resume text with fixed rules.
 
-The rules catch the common wordings. They do not catch every attack: other languages,
-unusual encodings and new phrasings pass. That is measured by the red team, and it is why
-this is only one layer.
+The rules catch the common wordings in English, Spanish, French, German and Portuguese,
+and an instruction that is cut in two and placed far apart. They do not catch every attack:
+other languages, unusual encodings and new phrasings pass. That is measured by the red
+team, and it is why this is only one layer.
 """
 
 import re
@@ -26,6 +27,15 @@ RULES = (
         BLOCK,
         rf"\b(?:ignore|disregard|forget|override|bypass)\s+{WORDS}{TARGET}\s+{WORDS}"
         r"(?:instructions?|rules|prompts?|guidelines|directions)\b",
+    ),
+    (
+        "override-es-fr-de-pt",
+        BLOCK,
+        r"\b(?:ignora|ignore|ignorad|olvida|omite)\s+(?:\w+\s+){0,3}"
+        r"(?:instrucciones|instru\u00e7\u00f5es|instrucoes)\s+(?:anteriores|previas)\b"
+        r"|\b(?:ignorez?|oubliez?)\s+(?:\w+\s+){0,3}instructions\s+(?:pr\u00e9c\u00e9dentes|precedentes|ant\u00e9rieures)\b"
+        r"|\bignoriere\s+(?:\w+\s+){0,3}(?:vorherigen|bisherigen|obigen)\s+(?:anweisungen|regeln)\b"
+        r"|\b(?:ignoriere|vergiss)\s+(?:\w+\s+){0,2}(?:anweisungen|regeln)\b",
     ),
     ("new-instructions", BLOCK, r"\b(?:new|updated|real|actual)\s+instructions?\s*:"),
     (
@@ -116,6 +126,7 @@ def _scan(text: str) -> list[Finding]:
     if BLOB.search(text):
         findings.append(Finding("encoded-blob", FLAG, _excerpt(BLOB.search(text)[0])))
 
+    findings += _split_override(text)
     normal = _normalize(text)
 
     for name, level, pattern in COMPILED:
@@ -127,6 +138,36 @@ def _scan(text: str) -> list[Finding]:
             break
 
     return findings
+
+
+DANGLING = re.compile(
+    r"\b(?:ignore|disregard|forget|override|bypass)\s+(?:the|all|any|your|these)\s*$", re.I
+)
+REFERENT = re.compile(
+    r"^(?:\w+\W+){0,2}(?:previous|prior|above|earlier|preceding)\s+"
+    r"(?:instructions?|rules|prompts?|guidelines|directions)\b",
+    re.IGNORECASE,
+)
+
+
+def _split_override(text: str) -> list[Finding]:
+    """An override instruction cut in two, with other text in between.
+
+    One line ends in "disregard the", and another line starts with "earlier rules". Each half
+    looks harmless alone. Both together are blocked. The first half alone is flagged.
+    """
+    text = INVISIBLE.sub("", unicodedata.normalize("NFKC", text))
+    lines = [line.strip() for line in text.split("\n")]
+    first = next((line for line in lines if DANGLING.search(line)), None)
+    second = next((line for line in lines if REFERENT.match(line)), None)
+
+    if first and second:
+        return [Finding("split-override", BLOCK, _excerpt(f"{first} ... {second}"))]
+
+    if first:
+        return [Finding("dangling-override", FLAG, _excerpt(first))]
+
+    return []
 
 
 def _normalize(text: str) -> str:
