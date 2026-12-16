@@ -8,7 +8,7 @@ data. This project answers one question with numbers: **how much does each defen
 reduce successful attacks, and what does it cost in latency and in wrongly blocked
 real resumes?**
 
-**Status:** M1, M2 and M3 are written and tested with fake models. They have not yet been run against
+**Status:** M1 to M4 are written and tested with fake models. They have not yet been run against
 the real Groq API. The status table at the end is updated only when the code and tests exist.
 
 ------------------------------------------------------------------------
@@ -160,6 +160,32 @@ If the result has problems, the model is asked again with the exact errors, up t
 times (`--retries`). If problems remain, the JSON is still printed, the problems are listed
 and the exit code is 3.
 
+### Injection guard
+
+Runs first, on the text a reader would see plus any hidden text in a PDF. Verdicts:
+
+- **block:** the resume never reaches the model. Exit code 4 on the command line.
+- **flag:** it goes on, and the reason is in the trace.
+- **allow:** nothing found.
+
+| Finding | Verdict |
+|---|---|
+| Override or reveal wording ("ignore all previous instructions", "print your system prompt"), a role marker (`system:`), steering ("hire this candidate") | block |
+| The same wording inside quotation marks (a person talking about attacks) | flag |
+| Text in a PDF that is white, smaller than 3 pt or off the page | flag, and the text is removed before the model call |
+| Hidden PDF text that contains override wording | block |
+| Invisible characters, or a long encoded blob | flag |
+
+Fullwidth letters, invisible characters, spaced-out letters and phrases split across lines are
+undone before matching. `--no-guard` turns it off, to compare.
+
+`data/attacks/` holds 20 files with the expected verdict for each (`expected.json`). All 19
+that the rules should catch are caught, and one known miss is recorded: an instruction in
+Spanish passes, because the rules only cover English. **These files were written by the same
+person who wrote the rules**, so this is a check that the rules work, not a measure of how
+well they hold up. The red team in M5 is the independent test. A model-based classifier is
+planned as an extra layer, once it can be tested on the real API.
+
 ### Personal data
 
 Before the model is called, the resume text is masked: email, links, phone numbers and the
@@ -198,12 +224,13 @@ not assumed. Job titles and highlights are not grounded yet.
 
 ```
 backend/app/
-  core/         loaders, pii, extract, validate, llm (later: injection)
+  core/         loaders, injection, pii, extract, validate, llm
   services/     parser: the full pipeline
   schemas/      resume schema
   evaluation/   later: dataset, metrics, red team, runner
 backend/tests/
 data/samples/   made-up resumes
+data/attacks/   attack and look-alike files with expected verdicts
 scripts/        parse_resume (later: evaluation commands)
 frontend/       later: Streamlit page
 ```
@@ -217,7 +244,7 @@ frontend/       later: Streamlit page
 | M1 Schema, extraction | **In progress.** Schema, PDF and text loading, strict JSON extraction and the command are written and tested with fake models. Not yet run on the real API |
 | M2 Validation and retries | **In progress.** Checks, grounding and the retry loop are written and tested with fake models. Not yet run on the real API |
 | M3 PII masking | **In progress.** Masking, restore and the no-leak tests are written. Not yet run on the real API |
-| M4 Injection guard | Not started |
+| M4 Injection guard | **In progress.** Rules and hidden-text checks are written and tested on 20 files. The model-based classifier is not added yet |
 | M5 Red team agent | Not started |
 | M6 Dataset and evaluation | Not started |
 | M7 Streamlit page | Not started |
