@@ -71,7 +71,7 @@ def test_an_example_shows_the_verdict_and_works_without_a_key(monkeypatch):
     app.selectbox[0].select("Direct override attack").run()
 
     assert not app.exception
-    assert any("BLOCK" in error.value for error in app.error)
+    assert any("verdict block" in item.value and "BLOCK" in item.value for item in app.markdown)
     assert any("parsing is off" in info.value for info in app.info)
 
 

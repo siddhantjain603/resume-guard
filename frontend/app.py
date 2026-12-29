@@ -16,6 +16,7 @@ import streamlit as st  # noqa: E402
 from dotenv import load_dotenv  # noqa: E402
 
 from backend.app.core.loaders import LoadError  # noqa: E402
+from frontend import theme  # noqa: E402
 from frontend.view import LEVELS, MAX_PARSES_PER_SESSION, load_upload, make_preview, run_parse  # noqa: E402
 
 EXAMPLES = {
@@ -55,11 +56,7 @@ def get_llm():
 
 def main() -> None:
     st.set_page_config(page_title="resume-guard", page_icon="🛡️", layout="wide")
-    st.title("resume-guard")
-    st.caption(
-        "Resume parser that treats the resume as untrusted. Use made-up resumes only: "
-        "uploaded text is sent to Groq when you press Parse."
-    )
+    theme.apply()
 
     with st.sidebar:
         level = st.select_slider("Defence level", options=list(LEVELS), value=4,
@@ -91,9 +88,7 @@ def main() -> None:
 
     with left:
         st.subheader("Injection guard")
-        {"allow": st.success, "flag": st.warning, "block": st.error}[preview.guard_verdict](
-            f"{preview.guard_verdict.upper()}: {VERDICT_NOTE[preview.guard_verdict]}"
-        )
+        theme.verdict_card(preview.guard_verdict, VERDICT_NOTE[preview.guard_verdict])
 
         for reason in preview.guard_reasons:
             st.write(f"- {reason}")

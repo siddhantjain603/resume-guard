@@ -1,5 +1,3 @@
-
-
 def test_date_format_alone_is_not_scored_as_wrong():
     from backend.app.evaluation.metrics import _month
 
