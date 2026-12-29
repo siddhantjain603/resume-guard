@@ -343,7 +343,7 @@ What these do and do not say:
 | M5 Red team agent | **In progress.** Attacks, checker, canary, levels and the campaign runner are written and tested with fake models. The Gemini attacker and all real runs are untested |
 | M6 Dataset and evaluation | **In progress.** The frozen dataset (90 made-up resumes, dev/test split), metrics, bootstrap intervals and the report command are written and tested. The no-model parts (PII masking, guard) have dev numbers below. The model parts are not run yet |
 | M7 Streamlit page | **In progress.** Page written and tested without a browser (guard verdict, masked text, JSON, stage trace, example files, per-session parse limit). Works without a key (guard and masking only). Not deployed, not run on the real API |
-| M8 Tests, deploy, release | Not started |
+| M8 Tests, deploy, release | Not started. Steps are written in [docs/deploy.md](docs/deploy.md) |
 
 Design notes: [architecture](docs/architecture.md), [threat model](docs/threat_model.md), [interview notes](docs/interview_notes.md).
 
