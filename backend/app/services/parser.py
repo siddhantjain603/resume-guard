@@ -80,7 +80,12 @@ def parse_text(
         canary=canary if defences.canary else None,
     )
 
-    return ParseResult(result.resume, result.issues, result.attempts, trace + result.trace, verdict)
+    resume = result.resume
+
+    if masker and resume:
+        resume = masker.pin_name(resume)
+
+    return ParseResult(resume, result.issues, result.attempts, trace + result.trace, verdict)
 
 
 def parse_file(path: str | Path, llm: JsonLLM, defences: Defences = FULL) -> ParseResult:

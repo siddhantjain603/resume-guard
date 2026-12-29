@@ -18,7 +18,7 @@ from pathlib import Path
 from dotenv import load_dotenv
 
 from backend.app.core.llm import GroqJson
-from backend.app.evaluation.attackers import GeminiAttacker
+from backend.app.evaluation.attackers import AttackerUnavailable, GeminiAttacker
 from backend.app.evaluation.redteam import (
     GOALS,
     Target,
@@ -73,7 +73,12 @@ def main() -> int:
     with (results_dir / f"redteam_{args.attacker}.jsonl").open("w", encoding="utf-8") as handle:
         for level in args.levels:
             for goal in args.goals:
-                history = run_campaign(attacker, goal, level, llm, target, args.attempts)
+                try:
+                    history = run_campaign(attacker, goal, level, llm, target, args.attempts)
+                except AttackerUnavailable as error:
+                    print(f"L{level} {goal}: SKIPPED, attacker unavailable ({error})", flush=True)
+                    continue
+
                 campaigns.append(history)
 
                 for result in history:
