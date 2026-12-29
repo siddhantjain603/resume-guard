@@ -77,6 +77,17 @@ class PiiMasker:
             }
         )
 
+    def pin_name(self, resume: Resume) -> Resume:
+        """Keep the real name if one was masked.
+
+        The name was cut out before the model saw the resume, so the model has no say in it.
+        If it wrote something else (a line in the resume told it to), the real name stays.
+        """
+        if "NAME_1" in self.values:
+            return resume.model_copy(update={"name": self.values["NAME_1"]})
+
+        return resume
+
     def counts(self) -> dict[str, int]:
         """How many values of each kind were masked. Never the values themselves."""
         return dict(self._counts)

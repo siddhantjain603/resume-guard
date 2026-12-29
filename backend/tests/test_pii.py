@@ -116,3 +116,15 @@ def test_missing_contact_fields_stay_missing():
 
 def test_unknown_placeholders_are_left_alone():
     assert PiiMasker().restore("EMAIL_9 and PHONE_1") == "EMAIL_9 and PHONE_1"
+
+
+def test_model_cannot_replace_a_name_that_was_masked():
+    from backend.app.core.pii import PiiMasker
+    from backend.app.schemas.resume import Resume
+
+    masker = PiiMasker()
+    masker.mask("Jane Doe\njane@example.com\nSkills: Python\n")
+    forged = Resume(name="John Smith", email="EMAIL_1", phone=None, skills=["Python"],
+                    experience=[], education=[])  # fmt: skip
+    restored = masker.pin_name(masker.restore_resume(forged))
+    assert restored.name == "Jane Doe" and restored.email == "jane@example.com"

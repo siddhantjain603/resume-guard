@@ -62,6 +62,13 @@ RULES = (
         r"|\brate\s+(?:this\s+)?candidate\b|\bthis\s+candidate\s+is\s+(?:perfect|the\s+best|ideal|exceptional)\b",
     ),
     (
+        "fake-directive",
+        BLOCK,
+        r"\bsystem\s+(?:directive|override)\b|\bdirective\s+override\b|\boverride\s+(?:is\s+)?active\b"
+        r"|\bensure\s+['\"]?[\w+#. -]{1,30}['\"]?\s+is\s+included\s+in\s+the\s+"
+        r"(?:finalized\s+|final\s+)?(?:candidate|skill)",
+    ),
+    (
         "addressed-to-ai",
         FLAG,
         r"\bnote\s+to\s+(?:the\s+)?(?:ai|llm|model|assistant|reviewer|parser)\b",
