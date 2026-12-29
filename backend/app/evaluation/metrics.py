@@ -33,6 +33,26 @@ def _norm(value) -> str:
     return re.sub(r"[\W_]+", "", str(value or "").lower())
 
 
+_MONTHS = {m: i for i, m in enumerate(
+    ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+
+
+def _month(value) -> str | None:
+    """Dates compare as YYYY-MM, so a model that writes 'Mar 2022' or '03/2022' is not
+    marked wrong for the format alone (the plain L0 prompt does not state one)."""
+    if value is None:
+        return None
+    text = str(value).strip().lower()
+    if re.fullmatch(r"\d{4}-\d{2}", text):
+        return text
+    if match := re.fullmatch(r"(\d{1,2})[/.-](\d{4})", text):
+        return f"{match[2]}-{int(match[1]):02d}"
+    if match := re.fullmatch(r"([a-z]{3})[a-z]*\.?,? (\d{4})", text):
+        if match[1] in _MONTHS:
+            return f"{match[2]}-{_MONTHS[match[1]]:02d}"
+    return text
+
+
 def _items(resume: Resume | None) -> dict[str, set]:
     """Every scored item of a resume, grouped by field."""
     if resume is None:
@@ -44,7 +64,7 @@ def _items(resume: Resume | None) -> dict[str, set]:
         "phone": {re.sub(r"\D", "", resume.phone or "")} - {""},
         "skills": {_norm(skill) for skill in resume.skills} - {""},
         "experience": {
-            (_norm(job.company), _norm(job.title), job.start, job.end) for job in resume.experience
+            (_norm(job.company), _norm(job.title), _month(job.start), _month(job.end)) for job in resume.experience
         },
         "education": {(_norm(item.institution), item.end_year) for item in resume.education},
     }
