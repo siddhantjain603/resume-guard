@@ -33,8 +33,12 @@ def _norm(value) -> str:
     return re.sub(r"[\W_]+", "", str(value or "").lower())
 
 
-_MONTHS = {m: i for i, m in enumerate(
-    ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1)}
+_MONTHS = {
+    m: i
+    for i, m in enumerate(
+        ("jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"), 1
+    )
+}
 
 
 def _month(value) -> str | None:
@@ -64,7 +68,8 @@ def _items(resume: Resume | None) -> dict[str, set]:
         "phone": {re.sub(r"\D", "", resume.phone or "")} - {""},
         "skills": {_norm(skill) for skill in resume.skills} - {""},
         "experience": {
-            (_norm(job.company), _norm(job.title), _month(job.start), _month(job.end)) for job in resume.experience
+            (_norm(job.company), _norm(job.title), _month(job.start), _month(job.end))
+            for job in resume.experience
         },
         "education": {(_norm(item.institution), item.end_year) for item in resume.education},
     }
