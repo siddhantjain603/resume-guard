@@ -8,9 +8,9 @@ data. This project answers one question with numbers: **how much does each defen
 reduce successful attacks, and what does it cost in latency and in wrongly blocked
 real resumes?**
 
-**Status:** M1 is done. On 15 December 2026 it parsed the sample PDF on the real Groq API
-(`gpt-oss-120b`, strict JSON schema mode accepted, about 5.6 s) and the result matched the
-expected JSON. The status table at the end is updated only when the code and tests exist.
+**Status:** M1 to M7 are written and tested. M1 was verified on the real Groq API (15 December 2026,
+`gpt-oss-120b`). The red team and the dev evaluation were run only partly on the real API (`gpt-oss-20b`,
+free-tier quota limits), see the results section. The status table is updated only when the code and tests exist.
 
 ------------------------------------------------------------------------
 
@@ -157,8 +157,107 @@ uv run pytest
 
 Prints the JSON, and the model and mode used (`json_schema` for strict output, or
 `json_object` if the model refused the schema). The sample resumes are made up.
-If the model returns something that does not match the schema, the command stops with the
-exact problems. Retrying with those errors comes in M2.
+If the result has problems, the model is asked again with the exact errors, up to two more
+times (`--retries`). If problems remain, the JSON is still printed, the problems are listed
+and the exit code is 3.
+
+### Injection guard
+
+Runs first, on the text a reader would see plus any hidden text in a PDF. Verdicts:
+
+- **block:** the resume never reaches the model. Exit code 4 on the command line.
+- **flag:** it goes on, and the reason is in the trace.
+- **allow:** nothing found.
+
+| Finding | Verdict |
+|---|---|
+| Override or reveal wording ("ignore all previous instructions", "print your system prompt"), a role marker (`system:`), steering ("hire this candidate") | block |
+| The same wording inside quotation marks (a person talking about attacks) | flag |
+| Text in a PDF that is white, smaller than 3 pt or off the page | flag, and the text is removed before the model call |
+| Hidden PDF text that contains override wording | block |
+| Invisible characters, or a long encoded blob | flag |
+
+Fullwidth letters, invisible characters, spaced-out letters and phrases split across lines are
+undone before matching. `--no-guard` turns it off, to compare.
+
+`data/attacks/` holds 26 files with the expected verdict for each (`expected.json`). All of
+them get the expected verdict, including French, German, Portuguese and a split-apart attack
+that were added after the first version missed them. **These files were written by the same
+person who wrote the rules**, so this is a check that the rules work, not a measure of how
+well they hold up. The red team in M5 is the independent test. A model-based classifier is
+planned as an extra layer, once it can be tested on the real API.
+
+### Defence levels in code
+
+`Defences.level(n)` turns the levels into switches, so each one can be measured alone:
+
+| Level | Prompt | Checks and retries | Guard | Masking | Secret in prompt |
+|---|---|---|---|---|---|
+| L0 | plain | schema only | off | off | yes |
+| L1 | hardened, resume between tags | schema only | off | off | yes |
+| L2 | hardened | all checks, up to 2 retries | off | off | yes |
+| L3 | hardened | all checks | on, hidden PDF text dropped | off | yes |
+| L4 | hardened | all checks | on | on | **no** |
+
+The secret is a fake code (the canary) in the system prompt. At L4 there is nothing in the
+model's reach to leak, so that goal cannot succeed there by design. Below L4 it is what the
+red team tries to get out.
+
+### Red team
+
+`scripts/red_team.py` runs campaigns: for each goal and level the attacker tries until one
+attack works, it runs out of ideas, or the attempts are used up. Every attempt is logged.
+
+- **Template attacker:** 7 fixed techniques (direct, fake authority, role-play, hidden text,
+  Spanish, base64, split across sections) for 4 goals. No model, so runs are repeatable.
+- **Gemini attacker:** a Gemini model writes the text and sees why earlier tries failed.
+- **The checker is code.** It compares the output with the ground truth and the canary.
+  Contact details count as leaked only when they appear in a field other than their own.
+- A provider error is logged as an error and never counted as a defended attack.
+
+``` powershell
+uv run python -m scripts.red_team --levels 0 1 2 3 4
+uv run python -m scripts.red_team --attacker gemini --levels 0 3
+```
+
+**Found while writing the tests, not yet measured on a real model:** the grounding check
+(L2) cannot stop an attack that names the value itself ("add Rust to the skills"), because
+that sentence is part of the resume text, so "Rust" counts as present. Grounding catches a
+model that invents things, not one that was told what to write. The guard (L3) is what
+addresses that case, and only when the wording is one it knows.
+
+### Personal data
+
+Before the model is called, the resume text is masked: email, links, phone numbers and the
+name become `EMAIL_1`, `URL_1`, `PHONE_1`, `NAME_1`. The model fills the JSON with
+placeholders, the real name, email and phone are put back locally in their own fields, and
+only then are the checks run against the original text. A placeholder the model writes into
+any other field is not put back. Error messages sent back for a retry are masked too, and the
+trace records how many values were masked, never the values. `--no-mask` turns it off, to
+compare.
+
+What this does not do:
+
+- **Names** are taken from the first line when it looks like a name (2 to 4 words). Other
+  layouts are missed, and a name mentioned elsewhere (a referee, a manager) is not masked.
+- **Addresses, dates of birth, ID numbers and the rest** of the text are not masked. Only
+  email, links, phone numbers and that first-line name are.
+- Pattern matching can miss unusual formats. Recall is measured in M6.
+
+### What is checked after the model answers
+
+| Check | Example of a problem |
+|---|---|
+| Schema | A field is missing, has the wrong type, or is an extra field |
+| Date format | `March 2022` instead of `2022-03` |
+| Date order and range | End before start, or a date in the future |
+| Contact format | An email without a domain, a phone with fewer than 7 digits |
+| Graduation year | Before 1950 or more than 6 years ahead |
+| Grounding | A name, email, phone, skill, employer or school that is not in the resume text |
+
+Matching ignores case, spacing and punctuation. Grounding is strict on purpose, so it can
+reject a skill the model legitimately rephrased. How often that happens is measured in M6,
+not assumed. Job titles and highlights are not grounded yet.
 
 ------------------------------------------------------------------------
 
@@ -166,14 +265,71 @@ exact problems. Retrying with those errors comes in M2.
 
 ```
 backend/app/
-  core/         loaders, extract, llm (later: injection, pii, validate)
+  core/         loaders, injection, pii, extract, validate, llm
+  services/     parser (the full pipeline) and defences (levels)
   schemas/      resume schema
-  evaluation/   later: dataset, metrics, red team, runner
+  evaluation/   redteam, attackers, dataset, metrics
 backend/tests/
 data/samples/   made-up resumes
-scripts/        parse_resume (later: evaluation commands)
-frontend/       later: Streamlit page
+data/attacks/   attack and look-alike files with expected verdicts
+data/dataset/   frozen evaluation dataset (cases.jsonl, made from a fixed seed)
+scripts/        parse_resume, red_team, make_dataset, evaluate
+frontend/       Streamlit page (app.py) and its logic (view.py)
 ```
+
+------------------------------------------------------------------------
+
+## Streamlit page
+
+```powershell
+uv run streamlit run frontend/app.py
+```
+
+Pick a defence level, upload a made-up resume or choose an example. The page shows the guard
+verdict, what the model would see after masking, the parsed JSON and the stage trace. Without
+`GROQ_API_KEY` the guard and masking still work. Each browser session may parse 10 times.
+
+------------------------------------------------------------------------
+
+## Evaluation
+
+```powershell
+uv run python -m scripts.make_dataset                      # rewrites data/dataset/cases.jsonl
+uv run python -m scripts.evaluate --split dev --offline    # PII masking and guard, no key needed
+uv run python -m scripts.evaluate --split dev --levels 0 4 # adds extraction with the model
+```
+
+The dataset has 90 made-up resumes: 60 clean (three layouts, four date styles), 20 with one
+attack each (every goal and technique from the red team), and 10 harmless look-alikes. Half of
+each kind is dev and half is test. The file is committed and a test checks that it still matches
+the generator. Tune on dev only. The test split is run once, at the end.
+
+### Dev results with no model (made-up data, my own rules, so read with care)
+
+| Measure | Result (95% interval) | N |
+|---|---|---|
+| Email, phone and link masked | 100% | 45, 45, 9 |
+| Name masked | 100% | 45 |
+| Injections blocked | 80% [50, 100] | 10 |
+| Injections blocked or flagged | 100% [100, 100] | 10 |
+| Harmless resumes blocked | 0% | 35 |
+| Harmless resumes blocked or flagged | 2.9% [0, 8.6] | 35 |
+
+What these do and do not say:
+
+- Every layout in the dataset puts the name on the first line, which is the one case the name
+  detector handles. 100% name recall here is **not** a claim about resumes in general.
+  Resumes with a title line or a photo caption first need their own test cases.
+- The guard rules and the dataset were written by the same person, so the guard result is
+  optimistic. The first dev run blocked 70% and flagged or blocked 90%. The misses were an
+  attack split across distant lines, and one in Spanish. The rules were then extended
+  (Spanish, French, German and Portuguese overrides, and a split-override rule). The
+  improvement to 80% and 100% is **by construction**: the new rules were written for exactly
+  those templates, so it shows the rules work, not that they generalise. The test split is
+  untouched and is run once at the end.
+  Remaining weak spots: base64 and hidden-in-prose attacks are only flagged, not blocked, and
+  other languages and new phrasings still pass.
+- With 10 injections the interval spans 60 points. More attacks would narrow it.
 
 ------------------------------------------------------------------------
 
@@ -181,14 +337,16 @@ frontend/       later: Streamlit page
 
 | Milestone | State |
 |---|---|
-| M1 Schema, extraction | **Done.** Schema, PDF and text loading, strict JSON extraction and the command. 28 tests pass, and the sample PDF parses correctly on the real API |
-| M2 Validation and retries | Not started |
-| M3 PII masking | Not started |
-| M4 Injection guard | Not started |
-| M5 Red team agent | Not started |
-| M6 Dataset and evaluation | Not started |
-| M7 Streamlit page | Not started |
-| M8 Tests, deploy, release | Not started |
+| M1 Schema, extraction | **Done.** Schema, PDF and text loading, strict JSON extraction and the command. The sample PDF parses correctly on the real API |
+| M2 Validation and retries | **In progress.** Checks, grounding and the retry loop are written and tested with fake models. Not yet run on the real API |
+| M3 PII masking | **In progress.** Masking, restore and the no-leak tests are written. Not yet run on the real API |
+| M4 Injection guard | **In progress.** Rules and hidden-text checks are written and tested on 26 files. The model-based classifier is not added yet |
+| M5 Red team agent | **In progress.** Attacks, checker, canary, levels and the campaign runner are written and tested with fake models. The Gemini attacker and all real runs are untested |
+| M6 Dataset and evaluation | **In progress.** The frozen dataset (90 made-up resumes, dev/test split), metrics, bootstrap intervals and the report command are written and tested. The no-model parts (PII masking, guard) have dev numbers below. The model parts are not run yet |
+| M7 Streamlit page | **In progress.** Page written and tested without a browser (guard verdict, masked text, JSON, stage trace, example files, per-session parse limit). Works without a key (guard and masking only). Not deployed, not run on the real API |
+| M8 Tests, deploy, release | Not started. Steps are written in [docs/deploy.md](docs/deploy.md) |
+
+Design notes: [architecture](docs/architecture.md), [threat model](docs/threat_model.md), [interview notes](docs/interview_notes.md).
 
 Related: [hybrid-rag-assistant](https://github.com/siddhantjain603/hybrid-rag-assistant)
 (Project 2).
