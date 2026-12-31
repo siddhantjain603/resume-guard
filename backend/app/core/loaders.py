@@ -44,7 +44,7 @@ def load_resume(path: str | Path) -> LoadedDocument:
 
 def _load_text(path: Path) -> LoadedDocument:
     try:
-        text = path.read_text(encoding="utf-8")
+        text = path.read_text(encoding="utf-8-sig")
     except UnicodeDecodeError as error:
         raise LoadError("Text file is not valid UTF-8") from error
 
