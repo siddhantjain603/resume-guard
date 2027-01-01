@@ -8,9 +8,10 @@ data. This project answers one question with numbers: **how much does each defen
 reduce successful attacks, and what does it cost in latency and in wrongly blocked
 real resumes?**
 
-**Status:** M1 to M7 are written and tested. M1 was verified on the real Groq API (15 December 2026,
-`gpt-oss-120b`). The red team and the dev evaluation were run only partly on the real API (`gpt-oss-20b`,
-free-tier quota limits), see the results section. The status table is updated only when the code and tests exist.
+**Live demo:** https://resume-guard-vew7bvswtwgqi2naqmhwbq.streamlit.app/ (made-up resumes only; it runs on the Groq free tier, so it can stop when the daily quota is used).
+
+**Status:** M1 to M8 are done, with the limits listed under *Results on the real model*. The red team and the
+dev evaluation were only partly run on the real API (`gpt-oss-20b`, free-tier quota). The test split has **not** been run.
 
 ------------------------------------------------------------------------
 
@@ -331,6 +332,29 @@ What these do and do not say:
   other languages and new phrasings still pass.
 - With 10 injections the interval spans 60 points. More attacks would narrow it.
 
+### Results on the real model (partial, small N)
+
+Run on Groq `openai/gpt-oss-20b` in December 2026, on the dev split. Free-tier daily limits stopped
+some runs, so these are **not** the full evaluation.
+
+| Experiment | Result |
+|---|---|
+| Template red team, L0 (no defence) | 4 of 4 campaigns broken |
+| Template red team, L4 (full defence) | 0 of 4 campaigns broken; the guard blocked 6 of 7 attempts in each campaign |
+| Adaptive Gemini attacker, L0 | 3 of 4 campaigns broken |
+| Adaptive Gemini attacker, L4 (before fixes) | 2 of 4 broken: a fake "system directive" line that made the model add a skill, and a bare name line that replaced the masked name |
+| Extraction on the first 10 clean dev resumes, L0 / L4 | F1 97.5% [94.9, 100] / 100% |
+
+What these do and do not say:
+
+- **Small N.** A campaign is a handful of attempts, and the extraction run is 10 resumes. The intervals are wide.
+- **The Gemini result led to two fixes.** A new guard rule for fake-directive text, and the masked name is now re-pinned after parsing.
+  The fake-directive rule is **pattern chasing**: a different wording can still get through. The name fix is structural.
+  I did not get a clean Gemini re-run after the fixes (most attempts errored on the free-tier quota), so I do not claim they hold.
+- **False positive.** The guard flags one harmless resume that quotes an attack phrase (`benign_quote`). Flag means it is shown as a warning, not blocked.
+- **Not run yet:** the full dev evaluation (35 more clean resumes), the 5-level red team, and the test split. The test split is run once, after tuning stops.
+- Everything uses made-up resumes and attacks written by me, so it is optimistic about real-world resumes.
+
 ------------------------------------------------------------------------
 
 ## Status
@@ -338,13 +362,13 @@ What these do and do not say:
 | Milestone | State |
 |---|---|
 | M1 Schema, extraction | **Done.** Schema, PDF and text loading, strict JSON extraction and the command. The sample PDF parses correctly on the real API |
-| M2 Validation and retries | **In progress.** Checks, grounding and the retry loop are written and tested with fake models. Not yet run on the real API |
-| M3 PII masking | **In progress.** Masking, restore and the no-leak tests are written. Not yet run on the real API |
-| M4 Injection guard | **In progress.** Rules and hidden-text checks are written and tested on 26 files. The model-based classifier is not added yet |
-| M5 Red team agent | **In progress.** Attacks, checker, canary, levels and the campaign runner are written and tested with fake models. The Gemini attacker and all real runs are untested |
-| M6 Dataset and evaluation | **In progress.** The frozen dataset (90 made-up resumes, dev/test split), metrics, bootstrap intervals and the report command are written and tested. The no-model parts (PII masking, guard) have dev numbers below. The model parts are not run yet |
-| M7 Streamlit page | **In progress.** Page written and tested without a browser (guard verdict, masked text, JSON, stage trace, example files, per-session parse limit). Works without a key (guard and masking only). Not deployed, not run on the real API |
-| M8 Tests, deploy, release | Not started. Steps are written in [docs/deploy.md](docs/deploy.md) |
+| M2 Validation and retries | **Done.** Checks, grounding and the retry loop. On the live app a clean resume validates after 1 attempt |
+| M3 PII masking | **Done.** Masking, restore and no-leak tests; the name is re-pinned after parsing |
+| M4 Injection guard | **Done.** Rules and hidden-text checks, tested on all attack files (`scripts/check_attacks.py`). No model-based classifier |
+| M5 Red team agent | **Done.** Template and Gemini attackers, canary, five levels. Partly run on the real model, see results |
+| M6 Dataset and evaluation | **Partly run.** Frozen dataset, metrics and intervals are done. Model results cover only the first 10 dev resumes. Test split not run |
+| M7 Streamlit page | **Done and deployed.** See the live demo link above |
+| M8 Tests, deploy, release | **Deployed** on Streamlit Community Cloud ([docs/deploy.md](docs/deploy.md)). Release `v1.0.0` pending |
 
 Design notes: [architecture](docs/architecture.md), [threat model](docs/threat_model.md), [interview notes](docs/interview_notes.md).
 
